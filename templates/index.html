@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Daily Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+<script>if(localStorage.getItem('darkMode')==='1')document.body.classList.add('dark');</script>
+  <header>
+    <div class="header-inner">
+      <h1>Good morning ☀️</h1>
+      <p class="date">{{ now.strftime("%A, %B %-d, %Y") }}</p>
+    </div>
+    <button class="dark-toggle" id="dark-toggle" onclick="toggleDarkMode()" title="Toggle night mode">🌙</button>
+  </header>
+
+  <main>
+    <div class="layout">
+      <div class="layout-cols">
+
+        <!-- Left column -->
+        <div class="layout-col">
+
+      <!-- Weather -->
+      <section class="card weather-card">
+        <h2>Weather</h2>
+        {% if weather.error %}
+          <div class="card-offline">⚡ Weather unavailable offline</div>
+        {% else %}
+          <div class="weather-now">
+            <span class="temp">{{ weather.temp }}°F</span>
+            <span class="condition">{{ weather.condition }}</span>
+          </div>
+          <p class="weather-meta">{{ weather.location }} &bull; 💨 {{ weather.wind }} mph &bull; 💧 {{ weather.humidity }}%</p>
+          <div class="forecast">
+            {% for day in weather.forecast %}
+            <div class="forecast-day">
+              <div class="forecast-name">{{ day.day }}</div>
+              <div class="forecast-condition">{{ day.condition }}</div>
+              <div class="forecast-temps">{{ day.high }}° / {{ day.low }}°</div>
+            </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        <button class="add-event-toggle" onclick="this.nextElementSibling.classList.toggle('open')">⚙ Change Location</button>
+        <form class="add-event-form" action="/weather/location" method="post">
+          <input type="text" name="location" placeholder="City, state or zip code" required />
+          <button type="submit">Update</button>
+        </form>
+      </section>
+
+      <!-- News -->
+      <section class="card news-card">
+        <h2>Headlines</h2>
+        {% if news and news[0].url == '#' %}
+          <div class="card-offline">⚡ Headlines unavailable offline</div>
+        {% else %}
+        <ul class="news-list">
+          {% for item in news %}
+          <li>
+            <a href="{{ item.url }}" target="_blank" rel="noopener">{{ item.title }}</a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </section>
+
+      <!-- Military News -->
+      <section class="card mil-news-card">
+        <h2>Military News <span class="mil-news-updated" id="mil-news-updated"></span></h2>
+        <ul class="mil-news-list" id="mil-news-list">
+          {% if mil_news %}
+            {% for item in mil_news %}
+            <li>
+              <a href="{{ item.url }}" target="_blank" rel="noopener">{{ item.title }}</a>
+              <div class="mil-news-meta">
+                <span class="mil-news-source">{{ item.source }}</span>
+                {% if item.date %}<span class="mil-news-date">{{ item.date }}</span>{% endif %}
+              </div>
+            </li>
+            {% endfor %}
+          {% else %}
+            <li><div class="card-offline">⚡ Military news unavailable offline</div></li>
+          {% endif %}
+        </ul>
+      </section>
+
+        </div><!-- end left column -->
+
+        <!-- Mid column -->
+        <div class="layout-col">
+
+      <!-- Calendar -->
+      <section class="card calendar-card">
+        <h2>Today's Schedule</h2>
+        {% if events and events[0].id == none and 'error' in events[0].title.lower() %}
+          <div class="card-offline">⚡ Calendar unavailable offline</div>
+        {% else %}
+        <ul class="event-list">
+          {% for event in events %}
+          <li class="event-item">
+            <span class="event-time">{{ event.time }}</span>
+            <span class="event-title">{{ event.title }}</span>
+            {% if event.id %}
+            <form action="/calendar/delete/{{ event.id }}" method="post" style="display:inline;margin-left:auto">
+              <button class="btn-delete" title="Delete event">✕</button>
+            </form>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+
+        <div class="upcoming-divider">Upcoming</div>
+        {% if upcoming %}
+          {% for day, day_events in upcoming.items() %}
+            <p class="upcoming-day">{{ day }}</p>
+            <ul class="event-list upcoming-list">
+              {% for event in day_events %}
+              <li class="event-item">
+                <span class="event-time">{{ event.time }}</span>
+                <span class="event-title">{{ event.title }}</span>
+                {% if event.id %}
+                <form action="/calendar/delete/{{ event.id }}" method="post" style="display:inline;margin-left:auto">
+                  <button class="btn-delete" title="Delete event">✕</button>
+                </form>
+                {% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+          {% endfor %}
+        {% else %}
+          <p class="no-upcoming">Nothing in the next 7 days</p>
+        {% endif %}
+        <button class="add-event-toggle" onclick="this.nextElementSibling.classList.toggle('open')">+ Add Event</button>
+        <form class="add-event-form" action="/calendar/add" method="post">
+          <input type="text"  name="title"     placeholder="Event title" required />
+          <input type="date"  name="date"       value="{{ now.strftime('%Y-%m-%d') }}" required />
+          <input type="text"  name="location"   placeholder="Location (optional)" />
+          <div class="event-times">
+            <input type="time" name="start_time" />
+            <span>to</span>
+            <input type="time" name="end_time" />
+          </div>
+          <p class="event-times-hint">Leave times blank for an all-day event</p>
+          <button type="submit">Save</button>
+        </form>
+      </section>
+
+      <!-- Daily Poem -->
+      <section class="card poem-card">
+        <h2>Poem of the Day</h2>
+        <div id="poem-container">
+          <p class="poem-loading">Loading poem…</p>
+        </div>
+      </section>
+
+        </div><!-- end mid column -->
+
+      <!-- Right Column: Add Panel + To-Do + Checklist -->
+      <div class="right-column">
+
+        <!-- Shared Add Task Panel -->
+        <div class="add-task-panel">
+          <div class="add-task-tabs">
+            <button class="add-task-tab active" id="tab-todo"      onclick="switchAddTab('todo')">To-Do</button>
+            <button class="add-task-tab"         id="tab-checklist" onclick="switchAddTab('checklist')">Checklist</button>
+          </div>
+          <form id="add-todo-form" class="add-inner" action="/todo/add" method="post">
+            <input type="text" name="text" placeholder="Add a task…" autocomplete="off" required />
+            <button type="submit">Add</button>
+          </form>
+          <div id="add-checklist-form" class="add-inner" style="display:none">
+            <input type="text" id="cl-cat-text" placeholder="Category…" autocomplete="off" oninput="clShowItemRow(this.value)" />
+            <input type="text" id="cl-text" placeholder="Add item…" autocomplete="off" style="display:none" />
+            <button type="button" onclick="addChecklistItem()">Add</button>
+          </div>
+        </div>
+
+        <!-- To-Do -->
+        <section class="card todo-card">
+          <h2>To-Do</h2>
+          <ul class="todo-list" id="todo-list">
+            {% for item in todos %}
+            <li class="todo-item {% if item.done %}done{% endif %}" draggable="true" data-id="{{ item.id }}">
+              <span class="drag-handle" title="Drag to reorder">⠿</span>
+              <span class="todo-text">
+                <span class="todo-label">{{ item.text }}</span>
+                <span class="todo-date">{% if item.created[:10] == now.strftime('%Y-%m-%d') %}Today{% else %}{{ item.created[5:7] }}/{{ item.created[8:10] }}{% endif %}</span>
+              </span>
+              <div class="todo-actions">
+                {% if not item.done %}
+                <form action="/todo/complete/{{ item.id }}" method="post" style="display:inline">
+                  <button class="btn-done" title="Mark done">✓</button>
+                </form>
+                {% endif %}
+                <form action="/todo/delete/{{ item.id }}" method="post" style="display:inline">
+                  <button class="btn-delete" title="Delete">✕</button>
+                </form>
+              </div>
+            </li>
+            {% endfor %}
+            {% if not todos %}
+            <li class="todo-empty">No tasks — enjoy your day!</li>
+            {% endif %}
+          </ul>
+        </section>
+
+        <!-- Daily Checklist -->
+        <section class="card checklist-card">
+          <h2>Daily Checklist</h2>
+          <div id="checklist-widget"></div>
+        </section>
+
+      </div><!-- end right-column -->
+
+      </div><!-- end layout-cols -->
+
+    </div><!-- end layout -->
+  </main>
+
+  <script>
+    // ─── Night mode ───────────────────────────────────────────────────────
+    function toggleDarkMode() {
+      const dark = document.body.classList.toggle('dark');
+      localStorage.setItem('darkMode', dark ? '1' : '0');
+      document.getElementById('dark-toggle').textContent = dark ? '☀️' : '🌙';
+    }
+    if (localStorage.getItem('darkMode') === '1')
+      document.getElementById('dark-toggle').textContent = '☀️';
+
+    // ─── To-Do drag-and-drop ───────────────────────────────────────────────
+    const todoList = document.getElementById("todo-list");
+    let draggedItem = null;
+
+    todoList?.addEventListener("dragstart", e => {
+      draggedItem = e.target.closest(".todo-item");
+      setTimeout(() => draggedItem?.classList.add("dragging"), 0);
+    });
+    todoList?.addEventListener("dragend", () => {
+      draggedItem?.classList.remove("dragging");
+      const ids = [...todoList.querySelectorAll(".todo-item")].map(el => el.dataset.id);
+      fetch("/todo/reorder", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ids}) });
+      draggedItem = null;
+    });
+    todoList?.addEventListener("dragover", e => {
+      e.preventDefault();
+      const target = e.target.closest(".todo-item");
+      if (!target || target === draggedItem) return;
+      const after = e.clientY > target.getBoundingClientRect().top + target.getBoundingClientRect().height / 2;
+      todoList.insertBefore(draggedItem, after ? target.nextSibling : target);
+    });
+
+    // ─── Add Task tabs ─────────────────────────────────────────────────────
+    function switchAddTab(mode) {
+      document.getElementById("add-todo-form").style.display      = mode === "todo"      ? "" : "none";
+      document.getElementById("add-checklist-form").style.display = mode === "checklist" ? "" : "none";
+      document.getElementById("tab-todo").classList.toggle("active",      mode === "todo");
+      document.getElementById("tab-checklist").classList.toggle("active", mode === "checklist");
+    }
+
+    // ─── Daily Checklist ──────────────────────────────────────────────────
+    const CL_TODAY     = new Date().toISOString().slice(0, 10);
+    const CL_YESTERDAY = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+
+    const DEFAULT_CATS = [
+      {
+        id: "fhp", name: "Forward Head Posture",
+        items: [
+          { id:"fhp1", text:"Chin tucks with trap depression",             detail:"10–15 reps, 5 sec hold each",     info:"Retracts the cervical spine and activates deep neck flexors to counteract forward head position." },
+          { id:"fhp2", text:"Trap dissociation / scapular setting",        detail:"8–10 reps",                       info:"Trains the serratus anterior and lower trapezius to properly seat the scapula." },
+          { id:"fhp3", text:"Upper trap + levator stretch",                detail:"20–30 sec per side, 2–3x",        info:"Releases the muscles that hike the shoulder and pull the neck laterally." },
+          { id:"fhp4", text:"Pec doorway stretch",                         detail:"20–30 sec per side, 2–3x",        info:"Opens the chest and counteracts the rounded-shoulder posture that accompanies forward head." },
+          { id:"fhp5", text:"Prone Y/T raises",                            detail:"10–12 reps, 3–5 sec hold",        info:"Strengthens the lower and middle trapezius to pull the shoulder blades back and down." },
+          { id:"fhp6", text:"Band face pulls or seated rows",              detail:"Focus on scapular depression",    info:"Targets the rear deltoids and rhomboids to reinforce retracted scapular positioning." },
+          { id:"fhp7", text:"Tongue on palate + nasal breathing check-in", detail:"Daytime habit reminder",          info:"Encourages proper oral resting posture and diaphragmatic breathing, both linked to cervical alignment." },
+        ]
+      },
+      {
+        id: "apt", name: "Anterior Pelvic Tilt",
+        items: [
+          { id:"apt1", text:"Hip flexor kneeling lunge stretch",               detail:"20–30 sec per side, 2–3x",    info:"Lengthens the tight hip flexors that pull the pelvis into anterior tilt." },
+          { id:"apt2", text:"Quad stretch",                                    detail:"20–30 sec per side",           info:"Releases the rectus femoris, which crosses the hip and contributes to anterior tilt when tight." },
+          { id:"apt3", text:"Glute bridges",                                   detail:"10–15 reps, 2–3 sec hold at top", info:"Activates the glutes and hamstrings to posteriorly tilt the pelvis and stabilize the lumbar spine." },
+          { id:"apt4", text:"Dead bugs or bird dogs",                          detail:"10–15 reps",                   info:"Builds deep core stability to maintain neutral spine under limb load." },
+          { id:"apt5", text:"Posterior pelvic tilt awareness drill",           detail:"5 sec hold, 10 reps",          info:"Trains proprioceptive awareness of neutral vs. anterior tilt to build postural habit." },
+          { id:"apt6", text:"Under-pelvis pillow reminder for stomach sleeping", detail:"If applicable",              info:"Placing a pillow under the pelvis reduces lumbar extension and stress on hip flexors during sleep." },
+        ]
+      }
+    ];
+
+    function clGetCats() {
+      try {
+        const s = localStorage.getItem("checklist_cats");
+        return s ? JSON.parse(s) : null;
+      } catch { return null; }
+    }
+    function clSaveCats(cats) { localStorage.setItem("checklist_cats", JSON.stringify(cats)); }
+
+    function clGetState() {
+      try { return JSON.parse(localStorage.getItem("checklist_" + CL_TODAY)) || {}; }
+      catch { return {}; }
+    }
+    function clSaveState(s) { localStorage.setItem("checklist_" + CL_TODAY, JSON.stringify(s)); }
+
+    function clGetStreak(catId) {
+      try { return JSON.parse(localStorage.getItem("checklist_streak_" + catId)) || {count:0, last:""}; }
+      catch { return {count:0, last:""}; }
+    }
+    function clSaveStreak(catId, s) { localStorage.setItem("checklist_streak_" + catId, JSON.stringify(s)); }
+
+    function clUpdateStreak(catId, items, state) {
+      if (!items.every(i => state[i.id])) return clGetStreak(catId).count;
+      const streak = clGetStreak(catId);
+      if (streak.last === CL_TODAY) return streak.count;
+      const newCount = (streak.last === CL_YESTERDAY || streak.last === "") ? streak.count + 1 : 1;
+      clSaveStreak(catId, {count: newCount, last: CL_TODAY});
+      return newCount;
+    }
+
+    function clRenderCat(cat, state, openSet) {
+      const done = cat.items.filter(i => state[i.id]).length;
+      const all  = cat.items.length;
+      const isOpen = openSet.has(cat.id);
+
+      return `
+        <div class="posture-section">
+          <div class="posture-header-wrap">
+            <button class="posture-header" onclick="clToggleCat('${cat.id}',this)">
+              <span class="posture-title">${cat.name}</span>
+              <span class="posture-progress">${done}/${all}</span>
+              <span class="${done > 0 ? 'posture-streak' : 'posture-streak-dim'}" title="Completed today">🔥 ${done}</span>
+              <span class="posture-chevron">${isOpen ? "▲" : "▼"}</span>
+            </button>
+            <button class="cl-cat-delete" onclick="clDeleteCat('${cat.id}')" title="Delete category">✕</button>
+          </div>
+          <ul class="posture-list ${isOpen ? "open" : ""}" id="cl-list-${cat.id}">
+            ${cat.items.map(item => `
+              <li class="posture-item ${state[item.id] ? "checked" : ""}"
+                  data-id="${item.id}" data-cat="${cat.id}" onclick="clToggleItem(this)">
+                <span class="posture-checkbox">${state[item.id] ? "✓" : ""}</span>
+                <span class="posture-item-body">
+                  <span class="posture-item-text">${item.text}</span>
+                  ${item.detail ? `<span class="posture-item-detail">${item.detail}</span>` : ""}
+                </span>
+                <button class="cl-item-delete" onclick="event.stopPropagation();clDeleteItem('${cat.id}','${item.id}')" title="Delete item">✕</button>
+              </li>
+            `).join("")}
+          </ul>
+        </div>
+      `;
+    }
+
+    function clRender() {
+      const cats = clGetCats() || DEFAULT_CATS;
+      if (!clGetCats()) clSaveCats(DEFAULT_CATS);
+      const state = clGetState();
+      const openRaw = localStorage.getItem("cl_open");
+      const openSet = new Set(openRaw ? JSON.parse(openRaw) : ["fhp"]);
+      document.getElementById("checklist-widget").innerHTML =
+        cats.length ? cats.map(c => clRenderCat(c, state, openSet)).join("") : '<p class="todo-empty">No checklist items yet</p>';
+    }
+
+    window.clToggleCat = function(catId, btn) {
+      const list = document.getElementById("cl-list-" + catId);
+      const isOpen = list.classList.toggle("open");
+      btn.querySelector(".posture-chevron").textContent = isOpen ? "▲" : "▼";
+      const openRaw = localStorage.getItem("cl_open");
+      const openArr = openRaw ? JSON.parse(openRaw) : ["fhp"];
+      const openSet = new Set(openArr);
+      isOpen ? openSet.add(catId) : openSet.delete(catId);
+      localStorage.setItem("cl_open", JSON.stringify([...openSet]));
+    };
+
+    window.clToggleItem = function(li) {
+      const state = clGetState();
+      state[li.dataset.id] = !state[li.dataset.id];
+      clSaveState(state);
+      clRender();
+    };
+
+    window.clDeleteItem = function(catId, itemId) {
+      const cats = clGetCats() || DEFAULT_CATS;
+      const cat = cats.find(c => c.id === catId);
+      if (!cat) return;
+      cat.items = cat.items.filter(i => i.id !== itemId);
+      clSaveCats(cats);
+      const state = clGetState();
+      delete state[itemId];
+      clSaveState(state);
+      clRender();
+    };
+
+    window.clDeleteCat = function(catId) {
+      let cats = clGetCats() || DEFAULT_CATS;
+      cats = cats.filter(c => c.id !== catId);
+      clSaveCats(cats);
+      clRender();
+    };
+
+    window.clShowItemRow = function(val) {
+      const show = val.trim() !== "";
+      document.getElementById("cl-text").style.display = show ? "" : "none";
+    };
+
+
+    window.addChecklistItem = function() {
+      const catName = document.getElementById("cl-cat-text").value.trim();
+      const text = document.getElementById("cl-text").value.trim();
+      if (!catName || !text) return;
+      let cats = clGetCats() || DEFAULT_CATS;
+      let cat = cats.find(c => c.name.toLowerCase() === catName.toLowerCase());
+      if (!cat) {
+        cat = { id: "cat_" + Date.now(), name: catName, items: [] };
+        cats.push(cat);
+      }
+      cat.items.push({ id: "item_" + Date.now(), text, detail: "" });
+      clSaveCats(cats);
+      document.getElementById("cl-text").value = "";
+      document.getElementById("cl-text").focus();
+      const openRaw = localStorage.getItem("cl_open");
+      const openArr = openRaw ? JSON.parse(openRaw) : [];
+      if (!openArr.includes(cat.id)) { openArr.push(cat.id); localStorage.setItem("cl_open", JSON.stringify(openArr)); }
+      clRender();
+    };
+
+    clRender();
+
+    // ─── Poem ──────────────────────────────────────────────────────────────
+    const bloomPoets = [
+      "Alexander Pope", "Andrew Marvell", "Anne Bradstreet", "Ben Jonson",
+      "Christina Rossetti", "Christopher Marlowe", "Edgar Allan Poe", "Edmund Spenser",
+      "Edward Lear", "Emily Bronte", "Emily Dickinson", "Ernest Dowson",
+      "George Herbert", "Gerard Manley Hopkins", "Henry Wadsworth Longfellow",
+      "Isaac Watts", "John Clare", "John Donne", "John Dryden", "John Keats",
+      "John Milton", "Joyce Kilmer", "Lewis Carroll", "Lord Alfred Tennyson",
+      "Mark Twain", "Matthew Arnold", "Oscar Wilde", "Percy Bysshe Shelley",
+      "Philip Freneau", "Phillis Wheatley", "Ralph Waldo Emerson", "Robert Browning",
+      "Robert Burns", "Robert Herrick", "Robert Louis Stevenson", "Robert Southey",
+      "Rupert Brooke", "Samuel Coleridge", "Sir Philip Sidney", "Sir Walter Raleigh",
+      "Sir Walter Scott", "Thomas Campbell", "Thomas Gray", "Thomas Hood",
+      "Thomas Moore", "Walt Whitman", "William Blake", "William Cowper",
+      "William Cullen Bryant", "William Shakespeare", "William Wordsworth", "Wilfred Owen"
+    ];
+
+    function getDailyPoet() {
+      const t = new Date();
+      const seed = t.getFullYear() * 10000 + (t.getMonth() + 1) * 100 + t.getDate();
+      return bloomPoets[seed % bloomPoets.length];
+    }
+
+    async function fetchDailyPoem(attemptsLeft = 8, excludePoets = []) {
+      const poet = excludePoets.length === 0
+        ? getDailyPoet()
+        : bloomPoets.filter(p => !excludePoets.includes(p))[Math.floor(Math.random() * (bloomPoets.length - excludePoets.length))];
+      if (!poet || attemptsLeft === 0) return { error: "Could not load a poem today." };
+      try {
+        const res = await fetch(`https://poetrydb.org/author/${encodeURIComponent(poet)}`);
+        const data = await res.json();
+        if (!Array.isArray(data) || data.length === 0 || data.reason)
+          return fetchDailyPoem(attemptsLeft - 1, [...excludePoets, poet]);
+        const poem = excludePoets.length === 0 ? data[getDailyPoet().length % data.length] : data[Math.floor(Math.random() * data.length)];
+        const lines = poem.lines.length > 40 ? [...poem.lines.slice(0, 40), "…"] : poem.lines;
+        return { title: poem.title, author: poet, lines };
+      } catch { return fetchDailyPoem(attemptsLeft - 1, [...excludePoets, poet]); }
+    }
+
+    async function renderPoem(poem) {
+      const container = document.getElementById("poem-container");
+      if (poem.error) { container.innerHTML = `<div class="card-offline">⚡ Poem unavailable offline</div>`; return; }
+      const pfUrl     = `https://www.poetryfoundation.org/search#q=${encodeURIComponent(poem.title + ' ' + poem.author)}`;
+      const googleUrl = `https://www.google.com/search?q=${encodeURIComponent('"' + poem.title + '" ' + poem.author + ' poem full text')}`;
+      container.innerHTML = `
+        <p class="poem-meta">${poem.author}</p>
+        <p class="poem-title">${poem.title}</p>
+        <div class="poem-lines">${poem.lines.map(l => `<p>${l || "&nbsp;"}</p>`).join("")}</div>
+        <div class="poem-links">
+          <a class="poem-full-link" href="${pfUrl}" target="_blank" rel="noopener">Read full poem →</a>
+          <a class="poem-full-link poem-full-link--secondary" href="${googleUrl}" target="_blank" rel="noopener">Not on PF? Try Google →</a>
+        </div>
+      `;
+    }
+
+    fetchDailyPoem().then(renderPoem);
+
+    // ─── Military news refresh ─────────────────────────────────────────────
+    function renderMilNews(items) {
+      const list = document.getElementById("mil-news-list");
+      if (!items || items.length === 0) {
+        list.innerHTML = '<li class="mil-news-offline"><div class="card-offline">⚡ Military news unavailable offline</div></li>';
+        return;
+      }
+      list.innerHTML = items.map(i => `
+        <li>
+          <a href="${i.url}" target="_blank" rel="noopener">${i.title}</a>
+          <div class="mil-news-meta">
+            <span class="mil-news-source">${i.source}</span>
+            ${i.date ? `<span class="mil-news-date">${i.date}</span>` : ""}
+          </div>
+        </li>`).join("");
+      const t = new Date();
+      document.getElementById("mil-news-updated").textContent =
+        `updated ${t.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}`;
+    }
+
+    setInterval(() => {
+      fetch("/api/military-news")
+        .then(r => r.json())
+        .then(renderMilNews)
+        .catch(() => {});
+    }, 30 * 60 * 1000);
+  </script>
+</body>
+</html>

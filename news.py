@@ -1,0 +1,86 @@
+import requests
+from bs4 import BeautifulSoup
+
+# --- Configuration ---
+# Change SOURCE to any supported option: "ap", "bbc", "npr", or "custom"
+# For "custom", set CUSTOM_URL and update the scrape_custom() function below.
+SOURCE = "ap"
+CUSTOM_URL = ""
+MAX_HEADLINES = 6
+
+def get_headlines():
+    try:
+        if SOURCE == "ap":
+            return scrape_ap()
+        elif SOURCE == "bbc":
+            return scrape_bbc()
+        elif SOURCE == "npr":
+            return scrape_npr()
+        elif SOURCE == "custom":
+            return scrape_custom()
+        else:
+            return [{"title": f"Unknown news source: {SOURCE}", "url": "#"}]
+    except Exception as e:
+        return [{"title": f"Could not load news: {e}", "url": "#"}]
+
+def scrape_ap():
+    r = requests.get("https://apnews.com/", headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+    soup = BeautifulSoup(r.text, "html.parser")
+    headlines = []
+    for a in soup.select("a[href]"):
+        text = a.get_text(strip=True)
+        href = a["href"]
+        if len(text) > 40 and "/article/" in href:
+            url = href if href.startswith("http") else "https://apnews.com" + href
+            if not any(h["title"] == text for h in headlines):
+                headlines.append({"title": text, "url": url})
+        if len(headlines) >= MAX_HEADLINES:
+            break
+    return headlines
+
+def scrape_bbc():
+    r = requests.get("https://www.bbc.com/news", headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+    soup = BeautifulSoup(r.text, "html.parser")
+    headlines = []
+    for a in soup.select("a[href]"):
+        text = a.get_text(strip=True)
+        href = a["href"]
+        if len(text) > 40 and "/news/" in href and "sport" not in href:
+            url = href if href.startswith("http") else "https://www.bbc.com" + href
+            if not any(h["title"] == text for h in headlines):
+                headlines.append({"title": text, "url": url})
+        if len(headlines) >= MAX_HEADLINES:
+            break
+    return headlines
+
+def scrape_npr():
+    r = requests.get("https://www.npr.org/sections/news/", headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+    soup = BeautifulSoup(r.text, "html.parser")
+    headlines = []
+    for a in soup.select("a[href]"):
+        text = a.get_text(strip=True)
+        href = a["href"]
+        if len(text) > 40 and "npr.org" in href:
+            if not any(h["title"] == text for h in headlines):
+                headlines.append({"title": text, "url": href})
+        if len(headlines) >= MAX_HEADLINES:
+            break
+    return headlines
+
+def scrape_custom():
+    # To add your own source:
+    # 1. Set SOURCE = "custom" and CUSTOM_URL = "https://your-news-site.com" above
+    # 2. Inspect the site's HTML and update the selector below
+    r = requests.get(CUSTOM_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+    soup = BeautifulSoup(r.text, "html.parser")
+    headlines = []
+    for a in soup.select("a[href]"):  # <-- update selector to match your site
+        text = a.get_text(strip=True)
+        href = a["href"]
+        if len(text) > 40:
+            url = href if href.startswith("http") else CUSTOM_URL.rstrip("/") + "/" + href.lstrip("/")
+            if not any(h["title"] == text for h in headlines):
+                headlines.append({"title": text, "url": url})
+        if len(headlines) >= MAX_HEADLINES:
+            break
+    return headlines

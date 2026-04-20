@@ -1,0 +1,10 @@
+venv/
+.claude/
+__pycache__/
+*.pyc
+*.pyo
+credentials.json
+token.json
+.env
+*.log
+nohup.out
