@@ -149,31 +149,6 @@
         </form>
       </section>
 
-      <!-- Journal -->
-      <section class="card journal-card">
-        <h2>Journal</h2>
-        <p class="journal-prompt">{{ journal_today.prompt }}</p>
-        <form action="/journal/save" method="post">
-          <textarea name="text" class="journal-textarea" placeholder="Write your thoughts…">{{ journal_today.text }}</textarea>
-          <div class="journal-footer">
-            <button type="submit" class="journal-save">Save</button>
-            {% if journal_today.text %}<span class="journal-saved-note">Last saved today</span>{% endif %}
-          </div>
-        </form>
-        {% if journal_recent %}
-        <button class="add-event-toggle" onclick="this.nextElementSibling.classList.toggle('open')" style="margin-top:1rem">Past entries</button>
-        <div class="add-event-form">
-          {% for entry in journal_recent %}
-          <div class="journal-past-entry">
-            <p class="journal-past-date">{{ entry.date }}</p>
-            <p class="journal-past-prompt">{{ entry.prompt }}</p>
-            <p class="journal-past-text">{{ entry.text }}</p>
-          </div>
-          {% endfor %}
-        </div>
-        {% endif %}
-      </section>
-
       <!-- Daily Poem -->
       <section class="card poem-card">
         <h2>Poem of the Day</h2>

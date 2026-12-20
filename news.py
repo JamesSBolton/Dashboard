@@ -2,15 +2,21 @@ import requests
 from bs4 import BeautifulSoup
 
 # --- Configuration ---
-# Change SOURCE to any supported option: "ap", "bbc", "npr", or "custom"
+# Change SOURCE to any supported option: "axios", "ap", "bbc", "npr", or "custom"
 # For "custom", set CUSTOM_URL and update the scrape_custom() function below.
-SOURCE = "bbc"
+SOURCE = "axios"
 CUSTOM_URL = ""
 MAX_HEADLINES = 6
 
 def get_headlines():
     try:
-        if SOURCE == "ap":
+        if SOURCE == "axios":
+            try:
+                items = scrape_axios()
+            except Exception:
+                items = []
+            return items or scrape_bbc()
+        elif SOURCE == "ap":
             return scrape_ap()
         elif SOURCE == "bbc":
             return scrape_bbc()
@@ -22,6 +28,21 @@ def get_headlines():
             return [{"title": f"Unknown news source: {SOURCE}", "url": "#"}]
     except Exception as e:
         return [{"title": f"Could not load news: {e}", "url": "#"}]
+
+def scrape_axios():
+    # Axios AM itself is behind Cloudflare, so use the public Axios RSS feed
+    import xml.etree.ElementTree as ET
+    r = requests.get("https://api.axios.com/feed/", headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+    root = ET.fromstring(r.content)
+    headlines = []
+    for item in root.iter("item"):
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        if title and link:
+            headlines.append({"title": title, "url": link})
+        if len(headlines) >= MAX_HEADLINES:
+            break
+    return headlines
 
 def scrape_ap():
     r = requests.get("https://apnews.com/", headers={"User-Agent": "Mozilla/5.0"}, timeout=8)

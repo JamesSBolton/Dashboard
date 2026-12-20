@@ -8,7 +8,6 @@ import todos
 import news
 import calendar_events
 import military_news
-import journal
 
 app = Flask(__name__)
 
@@ -19,8 +18,6 @@ def index():
     news_items = news.get_headlines()
     events, upcoming = calendar_events.get_events()
     mil_news = military_news.get_military_news()
-    journal_today = journal.get_today()
-    journal_recent = journal.get_recent()
     return render_template(
         "index.html",
         weather=weather_data,
@@ -29,8 +26,6 @@ def index():
         events=events,
         upcoming=upcoming,
         mil_news=mil_news,
-        journal_today=journal_today,
-        journal_recent=journal_recent,
         now=datetime.now(),
     )
 
@@ -96,12 +91,6 @@ def calendar_add():
     location   = request.form.get("location", "").strip()
     if title and event_date:
         calendar_events.create_event(title, event_date, start_time, end_time, location)
-    return redirect(url_for("index"))
-
-@app.route("/journal/save", methods=["POST"])
-def journal_save():
-    text = request.form.get("text", "").strip()
-    journal.save_entry(text)
     return redirect(url_for("index"))
 
 @app.route("/api/military-news")
