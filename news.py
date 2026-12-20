@@ -4,7 +4,7 @@ from bs4 import BeautifulSoup
 # --- Configuration ---
 # Change SOURCE to any supported option: "ap", "bbc", "npr", or "custom"
 # For "custom", set CUSTOM_URL and update the scrape_custom() function below.
-SOURCE = "ap"
+SOURCE = "bbc"
 CUSTOM_URL = ""
 MAX_HEADLINES = 6
 
@@ -43,9 +43,10 @@ def scrape_bbc():
     soup = BeautifulSoup(r.text, "html.parser")
     headlines = []
     for a in soup.select("a[href]"):
-        text = a.get_text(strip=True)
+        h = a.find(["h2", "h3"])
+        text = h.get_text(strip=True) if h else a.get_text(strip=True)
         href = a["href"]
-        if len(text) > 40 and "/news/" in href and "sport" not in href:
+        if len(text) > 25 and "/news/articles/" in href:
             url = href if href.startswith("http") else "https://www.bbc.com" + href
             if not any(h["title"] == text for h in headlines):
                 headlines.append({"title": text, "url": url})

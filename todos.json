@@ -32,7 +32,7 @@
   {
     "id": 6,
     "text": "Work Out",
-    "done": false,
+    "done": true,
     "created": "2026-04-20T14:19:23.321654"
   }
 ]

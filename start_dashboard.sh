@@ -8,10 +8,16 @@ if ! lsof -i :8080 > /dev/null 2>&1; then
   sleep 3
 fi
 
+# Wake the Render server (free tier sleeps) and wait until it responds
+for i in $(seq 1 20); do
+  curl -s -o /dev/null -m 10 --fail https://dashboard-pgc5.onrender.com && break
+  sleep 3
+done
+
 # Focus existing tab or open a new one
 osascript <<'EOF'
 tell application "Google Chrome"
-  set dashURL to "http://localhost:8080"
+  set dashURL to "https://dashboard-pgc5.onrender.com"
   set found to false
   repeat with w in windows
     repeat with t in tabs of w

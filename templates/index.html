@@ -149,6 +149,31 @@
         </form>
       </section>
 
+      <!-- Journal -->
+      <section class="card journal-card">
+        <h2>Journal</h2>
+        <p class="journal-prompt">{{ journal_today.prompt }}</p>
+        <form action="/journal/save" method="post">
+          <textarea name="text" class="journal-textarea" placeholder="Write your thoughts…">{{ journal_today.text }}</textarea>
+          <div class="journal-footer">
+            <button type="submit" class="journal-save">Save</button>
+            {% if journal_today.text %}<span class="journal-saved-note">Last saved today</span>{% endif %}
+          </div>
+        </form>
+        {% if journal_recent %}
+        <button class="add-event-toggle" onclick="this.nextElementSibling.classList.toggle('open')" style="margin-top:1rem">Past entries</button>
+        <div class="add-event-form">
+          {% for entry in journal_recent %}
+          <div class="journal-past-entry">
+            <p class="journal-past-date">{{ entry.date }}</p>
+            <p class="journal-past-prompt">{{ entry.prompt }}</p>
+            <p class="journal-past-text">{{ entry.text }}</p>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </section>
+
       <!-- Daily Poem -->
       <section class="card poem-card">
         <h2>Poem of the Day</h2>
@@ -181,13 +206,14 @@
 
         <!-- To-Do -->
         <section class="card todo-card">
-          <h2>To-Do</h2>
+          <details open>
+          <summary class="card-summary">To-Do</summary>
           <ul class="todo-list" id="todo-list">
             {% for item in todos %}
             <li class="todo-item {% if item.done %}done{% endif %}" draggable="true" data-id="{{ item.id }}">
               <span class="drag-handle" title="Drag to reorder">⠿</span>
               <span class="todo-text">
-                <span class="todo-label">{{ item.text }}</span>
+                <span class="todo-label" title="Click to edit" onclick="startEditTodo(this, {{ item.id }})">{{ item.text }}</span>
                 <span class="todo-date">{% if item.created[:10] == now.strftime('%Y-%m-%d') %}Today{% else %}{{ item.created[5:7] }}/{{ item.created[8:10] }}{% endif %}</span>
               </span>
               <div class="todo-actions">
@@ -206,12 +232,15 @@
             <li class="todo-empty">No tasks — enjoy your day!</li>
             {% endif %}
           </ul>
+          </details>
         </section>
 
         <!-- Daily Checklist -->
         <section class="card checklist-card">
-          <h2>Daily Checklist</h2>
+          <details open>
+          <summary class="card-summary">Daily Checklist</summary>
           <div id="checklist-widget"></div>
+          </details>
         </section>
 
       </div><!-- end right-column -->
@@ -222,6 +251,33 @@
   </main>
 
   <script>
+    // ─── Collapsible cards ────────────────────────────────────────────────
+    window.toggleCard = function(bodyId, chevronId) {
+      const body = document.getElementById(bodyId);
+      const chevron = document.getElementById(chevronId);
+      if (!body || !chevron) return;
+      const isHidden = body.getAttribute('data-collapsed') === 'true';
+      if (isHidden) {
+        body.removeAttribute('data-collapsed');
+        body.style.display = '';
+        chevron.textContent = '▾';
+        localStorage.setItem('card_' + bodyId, 'open');
+      } else {
+        body.setAttribute('data-collapsed', 'true');
+        body.style.display = 'none';
+        chevron.textContent = '▸';
+        localStorage.setItem('card_' + bodyId, 'closed');
+      }
+    };
+    ['todo-body','checklist-body'].forEach(id => {
+      if (localStorage.getItem('card_' + id) === 'closed') {
+        const el = document.getElementById(id);
+        const chevron = document.getElementById(id.replace('-body','-chevron'));
+        if (el) { el.style.display = 'none'; el.setAttribute('data-collapsed','true'); }
+        if (chevron) chevron.textContent = '▸';
+      }
+    });
+
     // ─── Night mode ───────────────────────────────────────────────────────
     function toggleDarkMode() {
       const dark = document.body.classList.toggle('dark');
@@ -252,6 +308,38 @@
       const after = e.clientY > target.getBoundingClientRect().top + target.getBoundingClientRect().height / 2;
       todoList.insertBefore(draggedItem, after ? target.nextSibling : target);
     });
+
+    // ─── Inline todo edit ─────────────────────────────────────────────────
+    window.startEditTodo = function(label, id) {
+      if (label.querySelector('input')) return;
+      const original = label.textContent;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = original;
+      input.className = 'todo-edit-input';
+      label.textContent = '';
+      label.appendChild(input);
+      input.focus();
+      input.select();
+      function save() {
+        const text = input.value.trim();
+        if (text && text !== original) {
+          fetch(`/todo/edit/${id}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({text})
+          });
+          label.textContent = text;
+        } else {
+          label.textContent = original;
+        }
+      }
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); save(); }
+        if (e.key === 'Escape') { label.textContent = original; }
+      });
+      input.addEventListener('blur', save);
+    };
 
     // ─── Add Task tabs ─────────────────────────────────────────────────────
     function switchAddTab(mode) {
@@ -326,8 +414,9 @@
       const isOpen = openSet.has(cat.id);
 
       return `
-        <div class="posture-section">
+        <div class="posture-section" draggable="true" data-cat-id="${cat.id}">
           <div class="posture-header-wrap">
+            <span class="cl-drag-handle" title="Drag to reorder">⠿</span>
             <button class="posture-header" onclick="clToggleCat('${cat.id}',this)">
               <span class="posture-title">${cat.name}</span>
               <span class="posture-progress">${done}/${all}</span>
@@ -470,15 +559,13 @@
     async function renderPoem(poem) {
       const container = document.getElementById("poem-container");
       if (poem.error) { container.innerHTML = `<div class="card-offline">⚡ Poem unavailable offline</div>`; return; }
-      const pfUrl     = `https://www.poetryfoundation.org/search#q=${encodeURIComponent(poem.title + ' ' + poem.author)}`;
       const googleUrl = `https://www.google.com/search?q=${encodeURIComponent('"' + poem.title + '" ' + poem.author + ' poem full text')}`;
       container.innerHTML = `
         <p class="poem-meta">${poem.author}</p>
         <p class="poem-title">${poem.title}</p>
         <div class="poem-lines">${poem.lines.map(l => `<p>${l || "&nbsp;"}</p>`).join("")}</div>
         <div class="poem-links">
-          <a class="poem-full-link" href="${pfUrl}" target="_blank" rel="noopener">Read full poem →</a>
-          <a class="poem-full-link poem-full-link--secondary" href="${googleUrl}" target="_blank" rel="noopener">Not on PF? Try Google →</a>
+          <a class="poem-full-link" href="${googleUrl}" target="_blank" rel="noopener">Read full poem →</a>
         </div>
       `;
     }

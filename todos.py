@@ -40,6 +40,13 @@ def delete_todo(todo_id):
     items = [i for i in items if i["id"] != todo_id]
     _save(items)
 
+def edit_todo(todo_id, text):
+    items = _load()
+    for item in items:
+        if item["id"] == todo_id:
+            item["text"] = text
+    _save(items)
+
 def reorder_todos(ordered_ids):
     items = _load()
     lookup = {i["id"]: i for i in items}
